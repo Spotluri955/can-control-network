@@ -1,6 +1,6 @@
 # Simulated fault tests
 
-**Simulated, not measured.** Output of `make sim` (sim/can_sim): the real app/node.c, app/master.c and app/can_proto.c running on a bit-level model of a 500 kbps bus (sim/can_bus.c). Model assumptions: 30 ms boot after reset, main loop every 100 us, bxCAN-style TEC/REC and ABOM. Bench results go in TESTS.md.
+**Simulated, not measured.** Output of `make sim` (sim/can_sim): the real app/node.c, app/master.c and app/can_proto.c running on a bit-level model of a 500 kbps bus (sim/can_bus.c). Model assumptions: 30 ms boot after reset, main loop every 100 us, bxCAN-style TEC/REC and ABOM.
 
 ## A. Normal traffic (2 s, after 200 ms warm-up)
 

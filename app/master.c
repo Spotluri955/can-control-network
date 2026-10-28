@@ -96,7 +96,7 @@ void master_poll(master_ctx_t *mc, uint32_t now_ms)
             continue;
         if (m.type == MSG_TELEMETRY)
             handle_telemetry(mc, &m, now_ms);
-        /* ACKs: nothing to do beyond the UART log for now */
+        /* ACKs carry no state the master tracks */
     }
 
     if (bus_off) {

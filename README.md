@@ -99,7 +99,7 @@ sim/                 PC simulation running the same node.c / master.c
   sim_main.c         fault scenarios -> sim/RESULTS.md
 tests/test_proto.c   frame layout + filter unit test
 tools/can_monitor.py live node table from the master's UART
-TESTS.md             expected vs simulated vs measured
+TESTS.md             expected vs simulated
 ```
 
 ```
@@ -146,10 +146,8 @@ Two fixes to ST's template linker script (`board/STM32F103C8_FLASH.ld`):
   (AAPCS wants 8). It's now the end of RAM.
 - **Flash size:** 128K changed to 64K, which is what an F103C8 guarantees.
 
-Not done yet: flashing it onto real boards.
-
 ## Bench tests
-See TESTS.md. Fill in the measured column as you go.
+See TESTS.md: each fault test with how to run it on the bench, the expected value and the simulated value.
 
 ## Sources checked
 - **ST STM32CubeF1 HAL + CMSIS device headers** ([stm32f1xx_hal_driver](https://github.com/STMicroelectronics/stm32f1xx_hal_driver),

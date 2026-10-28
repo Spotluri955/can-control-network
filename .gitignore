@@ -5,3 +5,4 @@ sim/can_sim
 tests/test_crc
 third_party/
 build/
+__pycache__/
