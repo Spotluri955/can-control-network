@@ -92,6 +92,7 @@ app/                 firmware sources (drop into a CubeIDE project, see below)
   can_drv.[ch]       bxCAN implementation of can_if (filters, RX ring, ESR)
   watchdog.[ch]      IWDG setup/kick, reset reason from RCC_CSR
   app_main.c         board glue: node ID jumpers, LED, PWM output, ADC sensor, UART
+board/               clock + peripheral init, MSP, IRQ handlers, syscalls, linker script
 sim/                 PC simulation running the same node.c / master.c
   can_bus.[ch]       bit-level 500 kbps bus: arbitration, CRC-15 + stuffing,
                      TEC/REC, bus-off + ABOM, shorts, power, IWDG
@@ -118,19 +119,34 @@ make sim    # fault scenarios on the simulated bus -> sim/RESULTS.md
 
 These come from a model. Confirm them on the bench (TESTS.md).
 
-## CubeMX setup
-1. New project, STM32F103C8Tx. RCC: HSE crystal. Clock: 72 MHz SYSCLK, APB1 36 MHz.
-2. CAN: activated, Prescaler 4, BS1 15 tq, BS2 2 tq, SJW 1 tq, **Automatic Bus-Off
-   Management = Enable**, Automatic Retransmission = Enable. NVIC: CAN1 RX0 and CAN1 SCE.
-3. IWDG: leave it off in CubeMX. `watchdog.c` sets it up, so the numbers are in the code.
-4. TIM1 CH1 PWM on PA8, prescaler 71, ARR 999 (1 kHz). ADC1 IN0 on PA0, single conversion.
-5. USART1 async 115200 on PA9/PA10. PC13 GPIO output. PB12/PB13 GPIO input with pull-up.
-6. Generate code, add `app/` to the include path and sources, and call `app_main()`
-   from `main()` after the `MX_*_Init()` calls.
+## Building the firmware
+No CubeMX project needed. `board/` has the clock/peripheral init, MSP, interrupt
+handlers, syscall stubs and linker script, written in the same shape CubeMX generates.
+```
+scripts/fetch_hal.sh     # clones ST's HAL + CMSIS at pinned commits into third_party/
+make firmware            # -> build/can_node.elf / .bin, one image for all 4 boards
+```
+Current size: about 13.6 KB flash (of 64 KB) and 2.7 KB RAM (of 20 KB). The build checks
+that the CAN RX0 / SCE / SysTick vector entries point at our handlers.
 
-Build status: every file in `app/` compiles cleanly with `arm-none-eabi-gcc -mcpu=cortex-m3
--Wall -Wextra` against ST's STM32CubeF1 HAL (stm32f1xx_hal_driver + cmsis_device_f1).
-It hasn't been linked or flashed yet, because that needs the CubeMX-generated project from the steps above.
+Flash with an ST-Link: `st-flash write build/can_node.bin 0x08000000`
+(or STM32CubeProgrammer). Set the PB12/PB13 jumpers for the node ID before power-up.
+
+Settings in `board/main.c`:
+- **Clock:** 72 MHz SYSCLK (8 MHz HSE x 9), APB1 36 MHz.
+- **CAN:** prescaler 4, BS1 15 tq, BS2 2 tq, SJW 1 tq (500 kbps, 88.9 %), **ABOM on**, auto-retransmit on.
+- **TIM1 CH1 (PA8):** PWM, PSC 71 / ARR 999 = 1 kHz. MOE is set via the break/dead-time config,
+  which TIM1 needs as an advanced timer.
+- **ADC1 IN0 (PA0):** 12 MHz ADC clock, 55.5-cycle sampling, calibrated at boot.
+- **USART1:** 115200 on PA9/PA10. GPIO: PC13 LED, PB12/PB13 inputs with pull-up.
+- **IWDG:** configured in `app/watchdog.c`, so the timeout math is in the code.
+
+Two fixes to ST's template linker script (`board/STM32F103C8_FLASH.ld`):
+- **Stack alignment:** `_estack` was 0x20004FFF, which left the stack only 4-byte aligned
+  (AAPCS wants 8). It's now the end of RAM.
+- **Flash size:** 128K changed to 64K, which is what an F103C8 guarantees.
+
+Not done yet: flashing it onto real boards.
 
 ## Bench tests
 See TESTS.md. Fill in the measured column as you go.
