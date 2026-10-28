@@ -128,5 +128,9 @@ These come from a model. Confirm them on the bench (TESTS.md).
 6. Generate code, add `app/` to the include path and sources, and call `app_main()`
    from `main()` after the `MX_*_Init()` calls.
 
+Build status: every file in `app/` compiles cleanly with `arm-none-eabi-gcc -mcpu=cortex-m3
+-Wall -Wextra` against ST's STM32CubeF1 HAL (stm32f1xx_hal_driver + cmsis_device_f1).
+It hasn't been linked or flashed yet, because that needs the CubeMX-generated project from the steps above.
+
 ## Bench tests
 See TESTS.md. Fill in the measured column as you go.
