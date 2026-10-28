@@ -12,6 +12,8 @@ node recovers on its own from bus faults (bus-off) and resets
 | SN65HVD230 CAN transceiver | 3.3 V part, so no level shifting needed |
 | 120 ohm resistor | **only at the two physical ends of the bus** |
 | ST-Link V2 | SWD flashing/debug |
+| 10k potentiometer (per node) | the "sensor" on PA0 |
+| LED + resistor or small motor driver (per node) | the PWM output on PA8 |
 | USB-UART (master only) | telemetry to PC |
 
 ### Wiring
@@ -49,47 +51,82 @@ HAL: `hcan.Init.Prescaler = 4; TimeSeg1 = CAN_BS1_15TQ; TimeSeg2 = CAN_BS2_2TQ;`
 IWDG example: prescaler /32, reload 500 -> 400 ms nominal
 (267 ms at 60 kHz LSI, 533 ms at 30 kHz). Must be < 1 s even at 30 kHz.
 
-## Frame protocol (11-bit standard ID, 8-byte payload) -- proposal, it's your design
+## Frame protocol -- `app/can_proto.h`
 ```
 ID[10:8]  message type (lower = higher priority in arbitration)
             0 = EMERGENCY_STOP  1 = SYNC  2 = COMMAND
             3 = ACK             4 = TELEMETRY  5 = HEARTBEAT
-ID[7:4]   source node
+ID[7:4]   source node (0 = master, 1-3)
 ID[3:0]   destination node (0xF = broadcast)
 
-byte 0    command / telemetry code
-byte 1    sequence number (dup / drop detection)
-byte 2-5  data (little-endian)
-byte 6    flags: [0] node in SAFE, [1] error-passive, [2] recovered from bus-off ...
-byte 7    ???  -- CAN already has a 15-bit CRC; decide whether you need your own
+byte 0    code (command / telemetry / ack code)
+byte 1    sequence number (master counts gaps = dropped frames)
+byte 2-5  data, little-endian
+byte 6    flags: SAFE, ERR_PASSIVE, BUSOFF_SEEN, WDG_RESET, ESTOP
+byte 7    sender state (INIT / RUN / SAFE)
 ```
-Deterministic scheduling idea: master broadcasts SYNC every 10 ms, node N
-transmits telemetry in slot N (N x 1 ms after SYNC). Write down the
-worst-case bus load: one 8-byte standard frame is up to ~130 bits with
-stuffing = ~0.26 ms at 500 kbps.
+There's no extra checksum byte. CAN already puts a CRC-15 on every frame and
+the controller drops frames that fail it, so byte 7 carries state instead.
+
+**Deterministic schedule:** the master sends SYNC every 10 ms. Node N sends its
+telemetry N ms after SYNC, so there's no contention in normal operation and
+every node reports at a fixed rate. Heartbeat every 100 ms. Bus load is about 10%.
+
+## Node behavior -- `app/node.c`
+```
+INIT -> RUN   first SYNC or heartbeat from the master
+RUN  -> SAFE  nothing from the master for 300 ms, bus-off, or E-STOP
+SAFE -> RUN   master heard again and the cause is gone (E-STOP needs CMD_RESUME)
+```
+In SAFE the output is forced to 0 and commands get ACK_REJECTED, but telemetry
+keeps going so the master can see the node. When the master comes back from
+bus-off, it sends a heartbeat right away instead of waiting up to 100 ms.
 
 ## Layout
 ```
-app/          your code -- drop into a CubeIDE project's Core/ (see below)
-  can_proto.h/.c   frame layout, pack/unpack
-  can_drv.h/.c     bxCAN init, filters, tx/rx, error callbacks
-  node.h/.c        node state machine (INIT / RUN / SAFE)
-  master.c         master-only: SYNC, commands, UART telemetry
-  watchdog.h/.c    IWDG setup + kick, reset reason
-tools/can_monitor.py   reads master UART, prints table of nodes
-tests/test_proto.c     host-side unit test of pack/unpack (gcc, no HW)
+app/                 firmware sources (drop into a CubeIDE project, see below)
+  can_proto.[ch]     frame layout, pack/unpack, acceptance rule -- pure C
+  can_if.h           CAN + board interface the logic is written against
+  node.[ch]          node state machine -- pure C, no HAL
+  master.[ch]        master logic -- pure C, no HAL
+  can_drv.[ch]       bxCAN implementation of can_if (filters, RX ring, ESR)
+  watchdog.[ch]      IWDG setup/kick, reset reason from RCC_CSR
+  app_main.c         board glue: node ID jumpers, LED, PWM output, ADC sensor, UART
+sim/                 PC simulation running the same node.c / master.c
+  can_bus.[ch]       bit-level 500 kbps bus: arbitration, CRC-15 + stuffing,
+                     TEC/REC, bus-off + ABOM, shorts, power, IWDG
+  sim_main.c         fault scenarios -> sim/RESULTS.md
+tests/test_proto.c   frame layout + filter unit test
+tools/can_monitor.py live node table from the master's UART
+TESTS.md             expected vs simulated vs measured
 ```
+
+```
+make test   # protocol unit tests
+make sim    # fault scenarios on the simulated bus -> sim/RESULTS.md
+```
+
+## Simulated results (`sim/RESULTS.md`)
+| scenario | simulated |
+|---|---|
+| bus load | 9.8 % |
+| CANH-CANL short 0.1-2 s, then release -> all nodes RUN + reporting | worst 14 ms over 54 trials |
+| master unplugged -> nodes SAFE | 292 ms |
+| firmware hang -> watchdog reset -> reporting again | 302-572 ms (LSI 60-30 kHz) |
+| node power cycle -> reporting | 34 ms (30 ms boot assumed) |
+| E-STOP -> all outputs off | < 1 ms |
+
+These come from a model. Confirm them on the bench (TESTS.md).
 
 ## CubeMX setup
 1. New project, STM32F103C8Tx. RCC: HSE crystal. Clock: 72 MHz SYSCLK, APB1 36 MHz.
-2. CAN: activated, timing above, enable `CAN1 RX0` + `CAN1 SCE` interrupts.
-3. IWDG: activated (configure in code so you can explain the numbers).
-4. USART1 async 115200 (master telemetry).
-5. PB12/PB13 GPIO input pull-up (node ID).
-6. Generate, add `app/` to include path + sources, call `app_main()` from `main()`.
+2. CAN: activated, Prescaler 4, BS1 15 tq, BS2 2 tq, SJW 1 tq, **Automatic Bus-Off
+   Management = Enable**, Automatic Retransmission = Enable. NVIC: CAN1 RX0 and CAN1 SCE.
+3. IWDG: leave it off in CubeMX. `watchdog.c` sets it up, so the numbers are in the code.
+4. TIM1 CH1 PWM on PA8, prescaler 71, ARR 999 (1 kHz). ADC1 IN0 on PA0, single conversion.
+5. USART1 async 115200 on PA9/PA10. PC13 GPIO output. PB12/PB13 GPIO input with pull-up.
+6. Generate code, add `app/` to the include path and sources, and call `app_main()`
+   from `main()` after the `MX_*_Init()` calls.
 
-## Tests to run (for the resume numbers)
-- Short CANH-CANL for 1 s, release: time until every node is back in RUN.
-- Pull power on one node: others go/stay correct, node rejoins on power-up.
-- `while(1);` injected via a debug command: watchdog reset time.
-Log results in TESTS.md.
+## Bench tests
+See TESTS.md. Fill in the measured column as you go.

@@ -1,3 +1,4 @@
 tests/test_proto
 Debug/
 Release/
+sim/can_sim
