@@ -134,3 +134,15 @@ It hasn't been linked or flashed yet, because that needs the CubeMX-generated pr
 
 ## Bench tests
 See TESTS.md. Fill in the measured column as you go.
+
+## Sources checked
+- **ST STM32CubeF1 HAL + CMSIS device headers** ([stm32f1xx_hal_driver](https://github.com/STMicroelectronics/stm32f1xx_hal_driver),
+  [cmsis_device_f1](https://github.com/STMicroelectronics/cmsis_device_f1)):
+  CAN_ESR TEC at bit 16, REC at bit 24, BOFF at bit 2. The standard ID sits at bit 21 of the
+  filter/mailbox register (hence `id << 5` in the high half). IDE is bit 2 and RTR is bit 1
+  (hence mask-low `0x0006`). RCC_CSR reset flags. `app/` compiles cleanly against these headers.
+- **CRC-15/CAN:** `tests/test_crc.c` checks the simulator's CRC against the catalogue
+  check value (`"123456789"` -> `0x059E`, poly 0x4599, init 0), and checks that frame lengths stay
+  inside the 108-132 bit bound for an 8-byte standard frame.
+- **STM32F103x8/xB datasheet, LSI table:** 30 / 40 / 60 kHz min/typ/max ("based on
+  characterization, not tested in production"), which gives the 267-533 ms IWDG window.

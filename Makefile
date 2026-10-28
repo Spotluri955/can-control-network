@@ -1,6 +1,6 @@
 # Host-side targets. The firmware itself builds in STM32CubeIDE (see README).
 test:
-	$(MAKE) -C tests
+	$(MAKE) -C tests clean all
 
 sim:
 	$(MAKE) -C sim
