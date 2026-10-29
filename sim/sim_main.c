@@ -1,8 +1,7 @@
 /*
  * sim_main.c
- * Fault scenarios from TESTS.md, run against the real node/master code on
- * the simulated bus. Writes sim/RESULTS.md. Everything it reports is
- * SIMULATED -- results are written to sim/RESULTS.md.
+ * Fault scenarios run against the real node/master code on the simulated
+ * bus. Everything it reports is SIMULATED and is written to sim/RESULTS.md.
  *
  * usage: ./sim/can_sim [RESULTS.md]
  */

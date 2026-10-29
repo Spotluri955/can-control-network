@@ -99,7 +99,6 @@ sim/                 PC simulation running the same node.c / master.c
   sim_main.c         fault scenarios -> sim/RESULTS.md
 tests/test_proto.c   frame layout + filter unit test
 tools/can_monitor.py live node table from the master's UART
-TESTS.md             expected vs simulated
 ```
 
 ```
@@ -117,7 +116,7 @@ make sim    # fault scenarios on the simulated bus -> sim/RESULTS.md
 | node power cycle -> reporting | 34 ms (30 ms boot assumed) |
 | E-STOP -> all outputs off | < 1 ms |
 
-These come from a model. Confirm them on the bench (TESTS.md).
+These come from the simulator (`make sim`, full output in `sim/RESULTS.md`).
 
 ## Building the firmware
 No CubeMX project needed. `board/` has the clock/peripheral init, MSP, interrupt
@@ -145,9 +144,6 @@ Two fixes to ST's template linker script (`board/STM32F103C8_FLASH.ld`):
 - **Stack alignment:** `_estack` was 0x20004FFF, which left the stack only 4-byte aligned
   (AAPCS wants 8). It's now the end of RAM.
 - **Flash size:** 128K changed to 64K, which is what an F103C8 guarantees.
-
-## Bench tests
-See TESTS.md: each fault test with how to run it on the bench, the expected value and the simulated value.
 
 ## Sources checked
 - **ST STM32CubeF1 HAL + CMSIS device headers** ([stm32f1xx_hal_driver](https://github.com/STMicroelectronics/stm32f1xx_hal_driver),

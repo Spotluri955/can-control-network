@@ -6,3 +6,4 @@ tests/test_crc
 third_party/
 build/
 __pycache__/
+TESTS.md

@@ -15,4 +15,4 @@ Approximate US prices from memory. Check before ordering.
 | **total** | | | **~45-50** |
 
 Optional: a USB logic analyzer clone (~$10, 24 MHz, sigrok/PulseView has a CAN
-decoder). Worth it for measuring the TESTS.md numbers.
+decoder). Worth it for checking bit timing, frame lengths and bus load.
